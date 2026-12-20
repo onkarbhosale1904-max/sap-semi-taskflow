@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
+import sapSemiLogo from '../sap-semi-logo.png';
 
 export default function Login() {
   const { login } = useAuth();
@@ -53,11 +54,21 @@ export default function Login() {
   return (
     <div className="login-page">
       <div className="login-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-          <div className="brand-mark">TF</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+          <img
+            src={sapSemiLogo}
+            alt="SAP SEMI"
+            style={{
+              height: 46,
+              width: 'auto',
+              borderRadius: 6,
+              objectFit: 'contain',
+              flexShrink: 0,
+            }}
+          />
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>TaskFlow Manufacturing</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Enterprise Daily Task Management</div>
+            <div style={{ fontWeight: 800, fontSize: 18 }}>SAP SEMI</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>TaskFlow — Daily Task Management</div>
           </div>
         </div>
 
