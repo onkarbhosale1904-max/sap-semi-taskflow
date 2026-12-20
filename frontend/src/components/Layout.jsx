@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
+import sapSemiLogo from '../sap-semi-logo.png';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -42,10 +43,21 @@ export default function Layout() {
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark">TF</div>
+          <img
+            src={sapSemiLogo}
+            alt="SAP SEMI"
+            style={{
+              height: 38,
+              width: 'auto',
+              borderRadius: 6,
+              objectFit: 'contain',
+              display: 'block',
+              flexShrink: 0,
+            }}
+          />
           <div>
-            <div className="brand-title">TaskFlow Mfg</div>
-            <div className="brand-sub">Enterprise Operations</div>
+            <div className="brand-title">SAP SEMI</div>
+            <div className="brand-sub">TaskFlow Operations</div>
           </div>
           <button
             className="mobile-menu-btn"
@@ -88,7 +100,7 @@ export default function Layout() {
               <Menu size={22} />
             </button>
             <div style={{ fontWeight: 700, fontSize: 15 }}>
-              Manufacturing Daily Task Management
+              SAP SEMI — Daily Task Management
             </div>
           </div>
           <div className="topbar-right">
