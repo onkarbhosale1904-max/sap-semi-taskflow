@@ -9,23 +9,53 @@ const { dispatchNotification } = require('../services/notificationService');
 
 const router = express.Router();
 
-// POST /api/auth/login
 router.post('/login', async (req, res, next) => {
   try {
-    const { email, password } = req.body || {};
-    if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+    const identifierRaw = req.body?.email || req.body?.identifier || req.body?.username || '';
+    const password = req.body?.password || '';
+    const identifier = String(identifierRaw).trim();
+
+    if (!identifier || !password) {
+      return res.status(400).json({ error: 'Employee Code, Name, or Email and password are required' });
+    }
 
     const r = await db.query(
       `SELECT u.*, d.name AS department_name
        FROM users u
        LEFT JOIN departments d ON d.id = u.department_id
-       WHERE LOWER(u.email) = LOWER($1)`,
-      [email.trim()]
+       WHERE LOWER(TRIM(u.email)) = LOWER($1)
+          OR LOWER(TRIM(u.employee_code)) = LOWER($1)
+          OR LOWER(TRIM(u.full_name)) = LOWER($1)`,
+      [identifier]
     );
+
     if (r.rows.length === 0) return res.status(401).json({ error: 'Invalid credentials' });
 
-    const user = r.rows[0];
+    const needle = identifier.toLowerCase();
+    const exactIdMatches = r.rows.filter(
+      (row) =>
+        (row.email && row.email.trim().toLowerCase() === needle) ||
+        (row.employee_code && row.employee_code.trim().toLowerCase() === needle)
+    );
+
+    let user;
+    if (exactIdMatches.length === 1) {
+      user = exactIdMatches[0];
+    } else if (r.rows.length === 1) {
+      user = r.rows[0];
+    } else {
+      const activeMatches = r.rows.filter((row) => row.is_active);
+      if (activeMatches.length === 1) {
+        user = activeMatches[0];
+      } else {
+        return res.status(409).json({
+          error: 'Multiple accounts share this name. Please login using your Employee Code or Email.'
+        });
+      }
+    }
+
     if (!user.is_active) return res.status(403).json({ error: 'Account is deactivated. Contact Admin.' });
+    if (!user.password_hash) return res.status(401).json({ error: 'Invalid credentials' });
 
     const ok = await bcrypt.compare(password, user.password_hash);
     if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
@@ -46,7 +76,6 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
-// GET /api/auth/me
 router.get('/me', authenticate, async (req, res, next) => {
   try {
     const r = await db.query(
@@ -65,7 +94,6 @@ router.get('/me', authenticate, async (req, res, next) => {
   }
 });
 
-// PUT /api/auth/profile
 router.put('/profile', authenticate, async (req, res, next) => {
   try {
     const { full_name, phone, designation } = req.body || {};
@@ -86,7 +114,6 @@ router.put('/profile', authenticate, async (req, res, next) => {
   }
 });
 
-// POST /api/auth/change-password
 router.post('/change-password', authenticate, async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
@@ -106,7 +133,6 @@ router.post('/change-password', authenticate, async (req, res, next) => {
   }
 });
 
-// POST /api/auth/forgot-password
 router.post('/forgot-password', async (req, res, next) => {
   try {
     const { email } = req.body || {};
@@ -130,7 +156,6 @@ router.post('/forgot-password', async (req, res, next) => {
   }
 });
 
-// POST /api/auth/reset-password
 router.post('/reset-password', async (req, res, next) => {
   try {
     const { email, token, newPassword } = req.body || {};
