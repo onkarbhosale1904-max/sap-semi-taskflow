@@ -18,9 +18,10 @@ export default function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setLoading(true); setError('');
+    setLoading(true);
+    setError('');
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       navigate('/');
     } catch (err) {
       setError(err.message);
@@ -31,24 +32,40 @@ export default function Login() {
 
   const handleForgot = async (e) => {
     e.preventDefault();
-    setLoading(true); setError(''); setMsg('');
+    setLoading(true);
+    setError('');
+    setMsg('');
     try {
-      const res = await apiRequest('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+      const res = await apiRequest('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() })
+      });
       setMsg(res.message);
       setMode('reset');
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleReset = async (e) => {
     e.preventDefault();
-    setLoading(true); setError(''); setMsg('');
+    setLoading(true);
+    setError('');
+    setMsg('');
     try {
-      const res = await apiRequest('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, token, newPassword }) });
+      const res = await apiRequest('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), token, newPassword })
+      });
       setMsg(res.message);
       setMode('login');
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -63,7 +80,7 @@ export default function Login() {
               width: 'auto',
               borderRadius: 6,
               objectFit: 'contain',
-              flexShrink: 0,
+              flexShrink: 0
             }}
           />
           <div>
@@ -72,19 +89,27 @@ export default function Login() {
           </div>
         </div>
 
-        {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 6, marginBottom: 12, fontSize: 13 }}>{error}</div>}
-        {msg && <div style={{ background: '#dcfce7', color: '#166534', padding: 10, borderRadius: 6, marginBottom: 12, fontSize: 13 }}>{msg}</div>}
+        {error && (
+          <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 6, marginBottom: 12, fontSize: 13 }}>
+            {error}
+          </div>
+        )}
+        {msg && (
+          <div style={{ background: '#dcfce7', color: '#166534', padding: 10, borderRadius: 6, marginBottom: 12, fontSize: 13 }}>
+            {msg}
+          </div>
+        )}
 
         {mode === 'login' && (
           <form onSubmit={handleLogin}>
             <div className="form-group">
-              <label className="form-label">Work Email</label>
+              <label className="form-label">Full Name or Employee Code</label>
               <input
                 className="input"
-                type="email"
+                type="text"
                 required
-                autoComplete="email"
-                placeholder="Enter your work email"
+                autoComplete="username"
+                placeholder="e.g. Swapnil Deshmukh or SEMIE153"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -105,7 +130,11 @@ export default function Login() {
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
             <div style={{ marginTop: 12, textAlign: 'right' }}>
-              <button type="button" style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 12.5 }} onClick={() => setMode('forgot')}>
+              <button
+                type="button"
+                style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 12.5 }}
+                onClick={() => setMode('forgot')}
+              >
                 Forgot password?
               </button>
             </div>
@@ -115,11 +144,22 @@ export default function Login() {
         {mode === 'forgot' && (
           <form onSubmit={handleForgot}>
             <div className="form-group">
-              <label className="form-label">Enter your registered email</label>
-              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label className="form-label">Employee Code or Full Name</label>
+              <input
+                className="input"
+                type="text"
+                required
+                placeholder="e.g. SEMIE153"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
-            <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>Send Reset Token</button>
-            <button type="button" className="btn" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} onClick={() => setMode('login')}>Back to Login</button>
+            <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>
+              Send Reset Token
+            </button>
+            <button type="button" className="btn" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} onClick={() => setMode('login')}>
+              Back to Login
+            </button>
           </form>
         )}
 
@@ -133,7 +173,9 @@ export default function Login() {
               <label className="form-label">New Password (min 8 chars)</label>
               <input className="input" type="password" required minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
             </div>
-            <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>Reset Password</button>
+            <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>
+              Reset Password
+            </button>
           </form>
         )}
       </div>
