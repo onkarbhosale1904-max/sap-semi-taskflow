@@ -14,6 +14,27 @@ if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
   });
 }
 
+function normalizePhone(phone) {
+  if (!phone) return '';
+  let digits = String(phone).replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  if (digits.length === 10) {
+    digits = `91${digits}`;
+  }
+  return digits;
+}
+
+function cleanTemplateParam(value) {
+  return String(value || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 1000) || '-';
+}
+
 async function getSettings() {
   const res = await db.query('SELECT * FROM notification_settings WHERE id = 1');
   return res.rows[0] || {
@@ -24,11 +45,12 @@ async function getSettings() {
 }
 
 async function sendEmail(to, subject, text) {
-  if (!transporter || !to) return false;
+  const recipient = String(to || '').trim();
+  if (!transporter || !recipient) return false;
   try {
     await transporter.sendMail({
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
-      to,
+      to: recipient,
       subject,
       text
     });
@@ -39,14 +61,43 @@ async function sendEmail(to, subject, text) {
   }
 }
 
-async function sendWhatsApp(phone, bodyText) {
+async function sendWhatsApp(phone, title, bodyText, employeeLabel) {
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
   const version = process.env.WHATSAPP_API_VERSION || 'v20.0';
+  const templateName = process.env.WHATSAPP_TEMPLATE_NAME;
+  const templateLang = process.env.WHATSAPP_TEMPLATE_LANG || 'en';
   if (!phoneId || !token || !phone) return false;
 
-  const cleanPhone = phone.replace(/[^0-9]/g, '');
+  const cleanPhone = normalizePhone(phone);
   if (!cleanPhone) return false;
+
+  const payload = templateName
+    ? {
+        messaging_product: 'whatsapp',
+        to: cleanPhone,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: { code: templateLang },
+          components: [
+            {
+              type: 'body',
+              parameters: [
+                { type: 'text', text: cleanTemplateParam(employeeLabel) },
+                { type: 'text', text: cleanTemplateParam(title) },
+                { type: 'text', text: cleanTemplateParam(bodyText) }
+              ]
+            }
+          ]
+        }
+      }
+    : {
+        messaging_product: 'whatsapp',
+        to: cleanPhone,
+        type: 'text',
+        text: { body: `*SAP SEMI TaskFlow: ${title}*\nFor: ${employeeLabel}\n${bodyText}` }
+      };
 
   try {
     const resp = await fetch(`https://graph.facebook.com/${version}/${phoneId}/messages`, {
@@ -55,12 +106,7 @@ async function sendWhatsApp(phone, bodyText) {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: cleanPhone,
-        type: 'text',
-        text: { body: bodyText }
-      })
+      body: JSON.stringify(payload)
     });
     if (!resp.ok) {
       const errBody = await resp.text();
@@ -76,23 +122,28 @@ async function sendWhatsApp(phone, bodyText) {
 
 async function dispatchNotification({ userId, taskId, eventType, title, message }) {
   const settings = await getSettings();
-  const userRes = await db.query('SELECT email, phone, full_name FROM users WHERE id = $1', [userId]);
+  const userRes = await db.query(
+    'SELECT employee_code, email, phone, full_name FROM users WHERE id = $1',
+    [userId]
+  );
   if (userRes.rows.length === 0) return;
   const user = userRes.rows[0];
+  const employeeLabel = user.employee_code
+    ? `${user.full_name} (${user.employee_code})`
+    : user.full_name;
 
   let emailSent = false;
   let whatsappSent = false;
 
   if (settings.email_enabled) {
-    emailSent = await sendEmail(user.email, `[TaskFlow] ${title}`, `Hello ${user.full_name},
-
-${message}
-
-— TaskFlow Manufacturing`);
+    emailSent = await sendEmail(
+      user.email,
+      `[SAP SEMI TaskFlow] ${title} - ${employeeLabel}`,
+      `Hello ${employeeLabel},\n\n${message}\n\n— SAP SEMI TaskFlow`
+    );
   }
   if (settings.whatsapp_enabled) {
-    whatsappSent = await sendWhatsApp(user.phone, `*TaskFlow Alert: ${title}*
-${message}`);
+    whatsappSent = await sendWhatsApp(user.phone, title, message, employeeLabel);
   }
 
   if (settings.in_app_enabled) {
