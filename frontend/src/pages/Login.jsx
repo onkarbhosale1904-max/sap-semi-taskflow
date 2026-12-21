@@ -7,9 +7,9 @@ import sapSemiLogo from '../sap-semi-logo.png';
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
-  const [email, setEmail] = useState('admin@mfgcorp.com');
-  const [password, setPassword] = useState('Password@123');
+  const [mode, setMode] = useState('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [msg, setMsg] = useState('');
@@ -79,11 +79,27 @@ export default function Login() {
           <form onSubmit={handleLogin}>
             <div className="form-group">
               <label className="form-label">Work Email</label>
-              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <input
+                className="input"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="Enter your work email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
             <div className="form-group">
               <label className="form-label">Password</label>
-              <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input
+                className="input"
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
             </div>
             <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', marginTop: 6 }} disabled={loading}>
               {loading ? 'Signing in...' : 'Sign In'}
@@ -92,12 +108,6 @@ export default function Login() {
               <button type="button" style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 12.5 }} onClick={() => setMode('forgot')}>
                 Forgot password?
               </button>
-            </div>
-            <div style={{ marginTop: 16, padding: 10, borderRadius: 8, background: 'var(--bg-subtle)', fontSize: 12, color: 'var(--text-secondary)' }}>
-              <strong>Sample Accounts (Password: Password@123):</strong>
-              <div>Admin: <code>admin@mfgcorp.com</code></div>
-              <div>Supervisor: <code>supervisor.prod@mfgcorp.com</code></div>
-              <div>Employee: <code>employee@mfgcorp.com</code></div>
             </div>
           </form>
         )}
