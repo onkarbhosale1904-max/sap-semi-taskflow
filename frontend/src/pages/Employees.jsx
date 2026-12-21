@@ -161,7 +161,7 @@ export default function Employees() {
         title: 'Employee Account Created',
         employee_code: created.employee_code,
         full_name: created.full_name,
-        email: created.email,
+        email: created.email || '',
         password: form.password,
         duplicateName
       });
@@ -217,7 +217,7 @@ export default function Employees() {
         title: 'Password Updated',
         employee_code: resetTarget.employee_code,
         full_name: resetTarget.full_name,
-        email: resetTarget.email,
+        email: resetTarget.email || '',
         password: resetPassword,
         duplicateName
       });
@@ -240,12 +240,12 @@ export default function Employees() {
         body: JSON.stringify({
           employee_code: emp.employee_code,
           full_name: emp.full_name,
-          email: emp.email,
-          phone: emp.phone,
+          email: emp.email || '',
+          phone: emp.phone || '',
           role: emp.role,
           department_id: emp.department_id,
           supervisor_id: emp.supervisor_id,
-          designation: emp.designation,
+          designation: emp.designation || '',
           is_active: !emp.is_active
         })
       });
@@ -257,7 +257,7 @@ export default function Employees() {
 
   const handleCopyCreds = async () => {
     if (!savedCreds) return;
-    const text = `SAP SEMI Login\nName: ${savedCreds.full_name}\nEmployee Code: ${savedCreds.employee_code}\nEmail: ${savedCreds.email}\nPassword: ${savedCreds.password}`;
+    const text = `SAP SEMI Login\nFull Name: ${savedCreds.full_name}\nEmployee Code: ${savedCreds.employee_code}\nPassword: ${savedCreds.password}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -314,14 +314,18 @@ export default function Employees() {
             <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>
               <div style={{ fontWeight: 700, marginBottom: 4 }}>{savedCreds.title}</div>
               <div>
+                <strong>Full Name:</strong> {savedCreds.full_name}  | {' '}
                 <strong>Emp Code:</strong> {savedCreds.employee_code}  | {' '}
-                <strong>Name:</strong> {savedCreds.full_name}  | {' '}
-                <strong>Email:</strong> {savedCreds.email}  | {' '}
                 <strong>Password:</strong> {savedCreds.password}
+                {savedCreds.email ? (
+                  <>
+                    {' '} |  <strong>Email:</strong> {savedCreds.email}
+                  </>
+                ) : null}
               </div>
               {savedCreds.duplicateName && (
                 <div style={{ fontSize: 12.5, marginTop: 4, color: '#d97706' }}>
-                  Note: Another active account shares this name, so please login using Employee Code or Email.
+                  Note: Another active account shares this name, so please login using Employee Code.
                 </div>
               )}
             </div>
@@ -360,7 +364,7 @@ export default function Employees() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Full Name *</label>
+                <label className="form-label">Full Name * (Login Name)</label>
                 <input
                   className="input"
                   required
@@ -369,11 +373,11 @@ export default function Employees() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Work Email *</label>
+                <label className="form-label">Email (Optional / Shared allowed)</label>
                 <input
                   className="input"
                   type="email"
-                  required
+                  placeholder="Shared or personal email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
@@ -503,7 +507,7 @@ export default function Employees() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Full Name *</label>
+                <label className="form-label">Full Name * (Login Name)</label>
                 <input
                   className="input"
                   required
@@ -512,11 +516,10 @@ export default function Employees() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Work Email *</label>
+                <label className="form-label">Email (Optional / Shared allowed)</label>
                 <input
                   className="input"
                   type="email"
-                  required
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
                 />
@@ -783,7 +786,7 @@ export default function Employees() {
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{u.designation}</div>
                     </td>
                     <td>
-                      <div>{u.email}</div>
+                      <div>{u.email || '-'}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{u.phone || '-'}</div>
                     </td>
                     <td><span className="badge badge-progress">{u.role}</span></td>
