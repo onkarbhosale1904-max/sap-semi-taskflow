@@ -35,7 +35,7 @@ router.get('/', authenticate, async (req, res, next) => {
       params.push(`%${search.trim()}%`);
       const p = params.length;
       where.push(
-        `(u.full_name ILIKE $${p} OR u.email ILIKE $${p} OR u.employee_code ILIKE $${p} OR COALESCE(u.phone, '') ILIKE $${p} OR COALESCE(u.designation, '') ILIKE $${p} OR COALESCE(d.name, '') ILIKE $${p} OR COALESCE(s.full_name, '') ILIKE $${p})`
+        `(u.full_name ILIKE $${p} OR COALESCE(u.email, '') ILIKE $${p} OR u.employee_code ILIKE $${p} OR COALESCE(u.phone, '') ILIKE $${p} OR COALESCE(u.designation, '') ILIKE $${p} OR COALESCE(d.name, '') ILIKE $${p} OR COALESCE(s.full_name, '') ILIKE $${p})`
       );
     }
 
@@ -60,9 +60,13 @@ router.get('/', authenticate, async (req, res, next) => {
 router.post('/', authenticate, authorize('Admin'), async (req, res, next) => {
   try {
     const { employee_code, full_name, email, phone, password, role, department_id, supervisor_id, designation } = req.body || {};
-    if (!employee_code || !full_name || !email || !role) {
-      return res.status(400).json({ error: 'Employee code, full name, email, and role are required' });
+    if (!employee_code || !full_name || !role) {
+      return res.status(400).json({ error: 'Employee code, full name, and role are required' });
     }
+
+    const cleanEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
+    const cleanPhone = phone && String(phone).trim() ? String(phone).trim() : null;
+    const cleanDesig = designation && String(designation).trim() ? String(designation).trim() : null;
 
     const rawPassword = typeof password === 'string' && password.length > 0 ? password : 'Password@123';
     if (rawPassword.length < 6) {
@@ -75,15 +79,15 @@ router.post('/', authenticate, authorize('Admin'), async (req, res, next) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        RETURNING id, employee_code, full_name, email, phone, role, department_id, supervisor_id, designation, is_active`,
       [
-        employee_code.trim(),
-        full_name.trim(),
-        email.trim().toLowerCase(),
-        phone ? phone.trim() : null,
+        String(employee_code).trim(),
+        String(full_name).trim(),
+        cleanEmail,
+        cleanPhone,
         hash,
         role,
         department_id || null,
         supervisor_id || null,
-        designation ? designation.trim() : null
+        cleanDesig
       ]
     );
     await logAudit({
@@ -102,9 +106,9 @@ router.post('/', authenticate, authorize('Admin'), async (req, res, next) => {
         return res.status(409).json({ error: 'Employee Code already exists' });
       }
       if (detail.includes('email')) {
-        return res.status(409).json({ error: 'Work Email already exists' });
+        return res.status(409).json({ error: 'Shared emails are blocked by database. Run the Neon SQL query to drop the email unique constraint.' });
       }
-      return res.status(409).json({ error: 'Employee Code or Email already exists' });
+      return res.status(409).json({ error: 'Duplicate Employee Code' });
     }
     next(err);
   }
@@ -118,18 +122,24 @@ router.put('/:id', authenticate, authorize('Admin'), async (req, res, next) => {
 
     const { employee_code, full_name, email, phone, role, department_id, supervisor_id, designation, is_active } = req.body || {};
 
-    const nextCode = employee_code !== undefined ? String(employee_code).trim() : ex.employee_code;
-    const nextName = full_name !== undefined ? String(full_name).trim() : ex.full_name;
-    const nextEmail = email !== undefined ? String(email).trim().toLowerCase() : ex.email;
-    const nextPhone = phone !== undefined ? (String(phone).trim() || null) : ex.phone;
-    const nextRole = role !== undefined ? role : ex.role;
+    const nextCode = employee_code !== undefined && employee_code !== null ? String(employee_code).trim() : ex.employee_code;
+    const nextName = full_name !== undefined && full_name !== null ? String(full_name).trim() : ex.full_name;
+    const nextEmail = email !== undefined
+      ? (email && String(email).trim() ? String(email).trim().toLowerCase() : null)
+      : ex.email;
+    const nextPhone = phone !== undefined
+      ? (phone && String(phone).trim() ? String(phone).trim() : null)
+      : ex.phone;
+    const nextRole = role !== undefined && role !== null ? role : ex.role;
     const nextDept = department_id !== undefined ? (department_id || null) : ex.department_id;
     const nextSup = supervisor_id !== undefined ? (supervisor_id || null) : ex.supervisor_id;
-    const nextDesig = designation !== undefined ? (String(designation).trim() || null) : ex.designation;
+    const nextDesig = designation !== undefined
+      ? (designation && String(designation).trim() ? String(designation).trim() : null)
+      : ex.designation;
     const nextActive = is_active !== undefined ? Boolean(is_active) : ex.is_active;
 
-    if (!nextCode || !nextName || !nextEmail || !nextRole) {
-      return res.status(400).json({ error: 'Employee code, full name, email, and role are required' });
+    if (!nextCode || !nextName || !nextRole) {
+      return res.status(400).json({ error: 'Employee code, full name, and role are required' });
     }
     if (nextSup && String(nextSup) === String(req.params.id)) {
       return res.status(400).json({ error: 'An employee cannot be assigned as their own supervisor' });
@@ -167,9 +177,9 @@ router.put('/:id', authenticate, authorize('Admin'), async (req, res, next) => {
         return res.status(409).json({ error: 'Employee Code already exists' });
       }
       if (detail.includes('email')) {
-        return res.status(409).json({ error: 'Work Email already exists' });
+        return res.status(409).json({ error: 'Shared emails are blocked by database. Run the Neon SQL query to drop the email unique constraint.' });
       }
-      return res.status(409).json({ error: 'Employee Code or Email already exists' });
+      return res.status(409).json({ error: 'Duplicate Employee Code' });
     }
     next(err);
   }
