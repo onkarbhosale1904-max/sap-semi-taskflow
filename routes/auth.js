@@ -9,47 +9,65 @@ const { dispatchNotification } = require('../services/notificationService');
 
 const router = express.Router();
 
+const normalizeText = (val) => String(val || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const findUsersByIdentifier = async (identifier) => {
+  const r = await db.query(
+    `SELECT u.*, d.name AS department_name
+     FROM users u
+     LEFT JOIN departments d ON d.id = u.department_id
+     WHERE LOWER(TRIM(COALESCE(u.employee_code, ''))) = LOWER(TRIM($1))
+        OR REGEXP_REPLACE(LOWER(TRIM(COALESCE(u.full_name, ''))), '\\s+', ' ', 'g') = REGEXP_REPLACE(LOWER(TRIM($1)), '\\s+', ' ', 'g')
+        OR LOWER(TRIM(COALESCE(u.email, ''))) = LOWER(TRIM($1))`,
+    [identifier]
+  );
+
+  const needle = normalizeText(identifier);
+  const codeMatches = r.rows.filter((row) => normalizeText(row.employee_code) === needle);
+  const nameMatches = r.rows.filter((row) => normalizeText(row.full_name) === needle);
+  const emailMatches = r.rows.filter((row) => row.email && normalizeText(row.email) === needle);
+
+  if (codeMatches.length > 0) return { type: 'code', rows: codeMatches };
+  if (nameMatches.length > 0) return { type: 'name', rows: nameMatches };
+  if (emailMatches.length > 0) return { type: 'email', rows: emailMatches };
+  return { type: 'none', rows: [] };
+};
+
 router.post('/login', async (req, res, next) => {
   try {
-    const identifierRaw = req.body?.email || req.body?.identifier || req.body?.username || '';
+    const identifierRaw =
+      req.body?.email ||
+      req.body?.identifier ||
+      req.body?.username ||
+      req.body?.full_name ||
+      req.body?.employee_code ||
+      '';
     const password = req.body?.password || '';
     const identifier = String(identifierRaw).trim();
 
     if (!identifier || !password) {
-      return res.status(400).json({ error: 'Employee Code, Name, or Email and password are required' });
+      return res.status(400).json({ error: 'Full Name or Employee Code and password are required' });
     }
 
-    const r = await db.query(
-      `SELECT u.*, d.name AS department_name
-       FROM users u
-       LEFT JOIN departments d ON d.id = u.department_id
-       WHERE LOWER(TRIM(u.email)) = LOWER($1)
-          OR LOWER(TRIM(u.employee_code)) = LOWER($1)
-          OR LOWER(TRIM(u.full_name)) = LOWER($1)`,
-      [identifier]
-    );
-
-    if (r.rows.length === 0) return res.status(401).json({ error: 'Invalid credentials' });
-
-    const needle = identifier.toLowerCase();
-    const exactIdMatches = r.rows.filter(
-      (row) =>
-        (row.email && row.email.trim().toLowerCase() === needle) ||
-        (row.employee_code && row.employee_code.trim().toLowerCase() === needle)
-    );
+    const match = await findUsersByIdentifier(identifier);
+    if (match.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
 
     let user;
-    if (exactIdMatches.length === 1) {
-      user = exactIdMatches[0];
-    } else if (r.rows.length === 1) {
-      user = r.rows[0];
+    if (match.rows.length === 1) {
+      user = match.rows[0];
     } else {
-      const activeMatches = r.rows.filter((row) => row.is_active);
-      if (activeMatches.length === 1) {
-        user = activeMatches[0];
+      const activeRows = match.rows.filter((row) => row.is_active);
+      if (activeRows.length === 1) {
+        user = activeRows[0];
+      } else if (match.type === 'email') {
+        return res.status(409).json({
+          error: 'This email is shared by multiple employees. Please login using your Full Name or Employee Code.'
+        });
       } else {
         return res.status(409).json({
-          error: 'Multiple accounts share this name. Please login using your Employee Code or Email.'
+          error: 'Multiple accounts share this name. Please login using your Employee Code.'
         });
       }
     }
@@ -135,22 +153,29 @@ router.post('/change-password', authenticate, async (req, res, next) => {
 
 router.post('/forgot-password', async (req, res, next) => {
   try {
-    const { email } = req.body || {};
-    if (!email) return res.status(400).json({ error: 'Email is required' });
+    const raw = req.body?.email || req.body?.identifier || req.body?.employee_code || '';
+    const identifier = String(raw).trim();
+    if (!identifier) return res.status(400).json({ error: 'Employee Code, Full Name, or Email is required' });
 
-    const r = await db.query('SELECT id, full_name FROM users WHERE LOWER(email) = LOWER($1)', [email.trim()]);
-    if (r.rows.length > 0) {
+    const match = await findUsersByIdentifier(identifier);
+    const activeRows = match.rows.filter((row) => row.is_active);
+    if (activeRows.length > 1) {
+      return res.status(409).json({
+        error: 'Multiple accounts match this detail. Please enter your Employee Code or ask Admin to reset your password.'
+      });
+    }
+    if (activeRows.length === 1) {
       const token = crypto.randomBytes(20).toString('hex');
       const expires = new Date(Date.now() + 3600000);
-      await db.query('UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE id = $3', [token, expires, r.rows[0].id]);
+      await db.query('UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE id = $3', [token, expires, activeRows[0].id]);
       await dispatchNotification({
-        userId: r.rows[0].id,
+        userId: activeRows[0].id,
         eventType: 'PASSWORD_RESET',
         title: 'Password Reset Token',
         message: `Use this password reset token within 1 hour: ${token}`
       });
     }
-    res.json({ message: 'If that email exists, a reset token has been sent via configured channels.' });
+    res.json({ message: 'If that account exists, a reset token has been sent via configured channels.' });
   } catch (err) {
     next(err);
   }
@@ -158,13 +183,24 @@ router.post('/forgot-password', async (req, res, next) => {
 
 router.post('/reset-password', async (req, res, next) => {
   try {
-    const { email, token, newPassword } = req.body || {};
-    if (!email || !token || !newPassword || newPassword.length < 8) {
-      return res.status(400).json({ error: 'Email, token, and 8+ char password are required' });
+    const raw = req.body?.email || req.body?.identifier || req.body?.employee_code || '';
+    const identifier = String(raw).trim();
+    const { token, newPassword } = req.body || {};
+    if (!identifier || !token || !newPassword || newPassword.length < 8) {
+      return res.status(400).json({ error: 'Account ID, token, and 8+ char password are required' });
     }
+
     const r = await db.query(
-      `SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND reset_token = $2 AND reset_token_expires > NOW()`,
-      [email.trim(), token.trim()]
+      `SELECT id
+       FROM users
+       WHERE (
+         LOWER(TRIM(COALESCE(employee_code, ''))) = LOWER(TRIM($1))
+         OR REGEXP_REPLACE(LOWER(TRIM(COALESCE(full_name, ''))), '\\s+', ' ', 'g') = REGEXP_REPLACE(LOWER(TRIM($1)), '\\s+', ' ', 'g')
+         OR LOWER(TRIM(COALESCE(email, ''))) = LOWER(TRIM($1))
+       )
+       AND reset_token = $2
+       AND reset_token_expires > NOW()`,
+      [identifier, token.trim()]
     );
     if (r.rows.length === 0) return res.status(400).json({ error: 'Invalid or expired reset token' });
 
